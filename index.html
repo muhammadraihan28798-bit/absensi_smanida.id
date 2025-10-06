@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Absensi Online - SMAN 1 Dramaga</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .view { display: none; }
+        .active-view { display: block; }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 40px;
+            height: 40px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .tab-btn.active {
+            background-color: #3B82F6;
+            color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center min-h-screen">
+
+    <div class="container mx-auto p-4 max-w-6xl w-full">
+
+        <!-- Loading View -->
+        <div id="loading-view" class="view active-view text-center">
+            <div class="loader mx-auto"></div>
+            <p class="mt-4 text-lg">Memuat aplikasi...</p>
+        </div>
+
+        <!-- Login View -->
+        <div id="login-view" class="view bg-gray-800 p-8 rounded-xl shadow-lg max-w-md mx-auto">
+            <div class="text-center mb-8">
+                <h1 class="text-3xl font-bold text-blue-400">Sistem Absensi SMAN 1 Dramaga</h1>
+                <p class="text-gray-400">Silakan masuk untuk melanjutkan</p>
+            </div>
+            <form id="login-form" class="space-y-6">
+                <div>
+                    <label for="role-selector" class="block text-sm font-medium text-gray-300">Masuk sebagai:</label>
+                    <select id="role-selector" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mt-1 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="siswa">Siswa</option>
+                        <option value="guru">Guru (Admin)</option>
+                    </select>
+                </div>
+                <div id="siswa-login-fields">
+                    <div>
+                        <label for="student-name" class="block text-sm font-medium text-gray-300">Nama Lengkap</label>
+                        <input type="text" id="student-name" placeholder="Masukkan nama lengkap Anda" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mt-1 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div id="guru-login-fields" class="hidden">
+                    <div>
+                        <label for="admin-password" class="block text-sm font-medium text-gray-300">Password Admin</label>
+                        <input type="password" id="admin-password" placeholder="Masukkan password admin" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mt-1 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300">Masuk</button>
+            </form>
+            <p id="login-error" class="text-red-500 text-center mt-4"></p>
+        </div>
+
+        <!-- Student View -->
+        <div id="student-view" class="view max-w-md mx-auto">
+            <div class="bg-gray-800 p-8 rounded-xl shadow-lg">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h1 class="text-2xl font-bold">Halo, <span id="display-student-name"></span>!</h1>
+                        <p class="text-gray-400">Silakan isi absensi Anda untuk hari ini.</p>
+                    </div>
+                    <button id="student-logout-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Logout</button>
+                </div>
+                <form id="attendance-form" class="space-y-4">
+                    <div>
+                        <label for="class-select" class="block text-sm font-medium text-gray-300">Pilih Kelas</label>
+                        <select id="class-select" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mt-1" required></select>
+                    </div>
+                    <div>
+                        <label for="status-select" class="block text-sm font-medium text-gray-300">Status Kehadiran</label>
+                        <select id="status-select" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mt-1" required>
+                            <option value="Hadir">Hadir</option>
+                            <option value="Sakit">Sakit</option>
+                            <option value="Izin">Izin</option>
+                            <option value="Terlambat">Terlambat</option>
+                        </select>
+                    </div>
+                    
+                    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300">Kirim Absensi</button>
+                </form>
+                <p id="attendance-message" class="text-center mt-4"></p>
+                <div class="mt-8">
+                    <h2 class="text-xl font-semibold mb-4">Riwayat Absensi Anda Hari Ini</h2>
+                    <div id="student-history" class="bg-gray-700 p-4 rounded-lg">
+                        <p>Belum ada data absensi untuk hari ini.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin View -->
+        <div id="admin-view" class="view">
+            <div class="bg-gray-800 p-8 rounded-xl shadow-lg">
+                <div class="flex flex-col sm:flex-row justify-between sm:items-center mb-6">
+                    <div>
+                         <h1 class="text-3xl font-bold">Dasbor Admin Absensi</h1>
+                         <p class="text-gray-400">Manajemen dan rekapitulasi data absensi siswa.</p>
+                    </div>
+                    <button id="admin-logout-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition duration-300 mt-4 sm:mt-0">Logout</button>
+                </div>
+                
+                <!-- Fitur Khusus: Analitik -->
+                <div class="mb-8 p-6 bg-gray-700 rounded-lg">
+                    <h2 class="text-xl font-bold mb-4">Analitik Kehadiran</h2>
+                    <div class="w-full max-w-xs mx-auto">
+                        <canvas id="attendance-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Kontrol Filter dan Rekap -->
+                <div class="flex flex-col md:flex-row justify-between items-center mb-4 gap-4">
+                    <div class="flex-grow w-full md:w-auto">
+                        <label for="filter-class" class="block text-sm font-medium text-gray-300">Filter Kelas:</label>
+                        <select id="filter-class" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 mt-1"></select>
+                    </div>
+                    <div class="w-full md:w-auto">
+                        <label class="block text-sm font-medium text-gray-300">Pilih Periode Rekap:</label>
+                        <div id="recap-tabs" class="flex bg-gray-700 rounded-lg p-1 mt-1">
+                           <button data-range="daily" class="tab-btn active flex-1 py-2 px-4 text-sm font-medium rounded-md transition">Harian</button>
+                           <button data-range="weekly" class="tab-btn flex-1 py-2 px-4 text-sm font-medium rounded-md transition">Mingguan</button>
+                           <button data-range="monthly" class="tab-btn flex-1 py-2 px-4 text-sm font-medium rounded-md transition">Bulanan</button>
+                           <button data-range="yearly" class="tab-btn flex-1 py-2 px-4 text-sm font-medium rounded-md transition">Tahunan</button>
+                        </div>
+                    </div>
+                    <div class="w-full md:w-auto self-end">
+                         <button id="export-csv-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300">Ekspor ke CSV</button>
+                    </div>
+                </div>
+
+                <p id="recap-date-range" class="text-center text-gray-400 mb-4 font-semibold"></p>
+
+                <div class="overflow-x-auto rounded-lg">
+                    <table class="w-full text-sm text-left text-gray-300">
+                        <thead class="text-xs text-white uppercase bg-gray-700">
+                            <tr>
+                                <th scope="col" class="px-6 py-3">Tanggal</th>
+                                <th scope="col" class="px-6 py-3">Nama Siswa</th>
+                                <th scope="col" class="px-6 py-3">Kelas</th>
+                                <th scope="col" class="px-6 py-3">Status</th>
+                                <th scope="col" class="px-6 py-3">Waktu</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendance-table-body">
+                           <!-- Data akan dimuat di sini -->
+                        </tbody>
+                    </table>
+                </div>
+                <p id="no-data-message" class="text-center mt-8 text-gray-400 hidden">Belum ada data absensi yang masuk untuk periode ini.</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal untuk Lihat Foto Dihapus -->
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, where, onSnapshot, serverTimestamp, getDocs, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { apiKey: "DEMO_KEY", authDomain: "DEMO.firebaseapp.com", projectId: "DEMO_PROJECT" };
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const attendanceCollection = collection(db, `artifacts/${appId}/public/data/absensi`);
+
+        const views = {
+            loading: document.getElementById('loading-view'),
+            login: document.getElementById('login-view'),
+            student: document.getElementById('student-view'),
+            admin: document.getElementById('admin-view')
+        };
+        
+        const loginForm = document.getElementById('login-form');
+        const roleSelector = document.getElementById('role-selector');
+        const siswaLoginFields = document.getElementById('siswa-login-fields');
+        const guruLoginFields = document.getElementById('guru-login-fields');
+        const studentNameInput = document.getElementById('student-name');
+        const adminPasswordInput = document.getElementById('admin-password');
+        const loginError = document.getElementById('login-error');
+
+        const displayStudentName = document.getElementById('display-student-name');
+        const studentLogoutBtn = document.getElementById('student-logout-btn');
+        const adminLogoutBtn = document.getElementById('admin-logout-btn');
+        const attendanceForm = document.getElementById('attendance-form');
+        const classSelect = document.getElementById('class-select');
+        const statusSelect = document.getElementById('status-select');
+        const attendanceMessage = document.getElementById('attendance-message');
+        const studentHistory = document.getElementById('student-history');
+        
+        const attendanceTableBody = document.getElementById('attendance-table-body');
+        const filterClass = document.getElementById('filter-class');
+        const noDataMessage = document.getElementById('no-data-message');
+        const recapTabs = document.getElementById('recap-tabs');
+        const recapDateRange = document.getElementById('recap-date-range');
+        const exportCsvBtn = document.getElementById('export-csv-btn');
+        
+        let currentUser = null;
+        let currentStudentName = '';
+        let unsubscribeAdminSnapshot = null;
+        let unsubscribeStudentSnapshot = null;
+        let attendanceChart = null;
+
+        function showView(viewName) {
+            Object.values(views).forEach(view => view.classList.remove('active-view'));
+            if (views[viewName]) {
+                views[viewName].classList.add('active-view');
+            }
+        }
+        
+        function formatDate(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+        
+        function populateClassOptions(selectElement) {
+            const grades = [10, 11, 12];
+            const majors = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+            selectElement.innerHTML = '';
+            if (selectElement.id === 'filter-class') {
+                 const allOption = document.createElement('option');
+                 allOption.value = 'semua';
+                 allOption.textContent = 'Semua Kelas';
+                 selectElement.appendChild(allOption);
+            }
+            grades.forEach(grade => {
+                majors.forEach(major => {
+                    const className = `${grade}${major}`;
+                    const option = document.createElement('option');
+                    option.value = className;
+                    option.textContent = `Kelas ${className}`;
+                    selectElement.appendChild(option);
+                });
+            });
+        }
+        
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUser = user;
+                showView('login'); 
+            } else {
+                 try {
+                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Gagal login otomatis:", error);
+                    loginError.textContent = "Gagal terhubung ke server.";
+                    showView('login');
+                }
+            }
+            if (!views.login.classList.contains('active-view')) {
+                 views.loading.classList.remove('active-view');
+            }
+        });
+
+        roleSelector.addEventListener('change', () => {
+            if (roleSelector.value === 'siswa') {
+                siswaLoginFields.style.display = 'block';
+                guruLoginFields.style.display = 'none';
+            } else {
+                siswaLoginFields.style.display = 'none';
+                guruLoginFields.style.display = 'block';
+            }
+        });
+
+        loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            loginError.textContent = '';
+            if (roleSelector.value === 'siswa') {
+                const name = studentNameInput.value.trim();
+                if (name) {
+                    currentStudentName = name;
+                    displayStudentName.textContent = name;
+                    setupStudentView();
+                } else {
+                    loginError.textContent = 'Nama siswa tidak boleh kosong.';
+                }
+            } else {
+                if (adminPasswordInput.value === '123456') {
+                    setupAdminView();
+                } else {
+                    loginError.textContent = 'Password admin salah.';
+                }
+            }
+        });
+
+        // --- Logika Siswa ---
+        function setupStudentView() {
+            populateClassOptions(classSelect);
+            statusSelect.value = "Hadir";
+            showView('student');
+            listenToStudentAttendance();
+        }
+
+        attendanceForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentStudentName || !currentUser) {
+                attendanceMessage.textContent = 'Gagal: Informasi siswa tidak ditemukan.';
+                attendanceMessage.className = 'text-red-500 text-center mt-4';
+                return;
+            }
+
+            const today = formatDate(new Date());
+            const q = query(attendanceCollection, 
+                where("namaSiswa", "==", currentStudentName),
+                where("tanggal", "==", today)
+            );
+
+            try {
+                const querySnapshot = await getDocs(q);
+                if (!querySnapshot.empty) {
+                    attendanceMessage.textContent = 'Anda sudah mengisi absensi hari ini.';
+                    attendanceMessage.className = 'text-yellow-500 text-center mt-4';
+                    return;
+                }
+                
+                await addDoc(attendanceCollection, {
+                    namaSiswa: currentStudentName,
+                    kelas: classSelect.value,
+                    status: statusSelect.value,
+                    tanggal: today,
+                    waktu: serverTimestamp(),
+                    userId: currentUser.uid
+                });
+
+                attendanceMessage.textContent = 'Absensi berhasil direkam!';
+                attendanceMessage.className = 'text-green-500 text-center mt-4';
+                
+                attendanceForm.reset();
+                populateClassOptions(classSelect);
+
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                attendanceMessage.textContent = 'Terjadi kesalahan. Coba lagi.';
+                attendanceMessage.className = 'text-red-500 text-center mt-4';
+            }
+        });
+        
+        function listenToStudentAttendance() {
+             if (unsubscribeStudentSnapshot) unsubscribeStudentSnapshot();
+             const today = formatDate(new Date());
+             const q = query(attendanceCollection, 
+                where("namaSiswa", "==", currentStudentName),
+                where("tanggal", "==", today)
+             );
+
+             unsubscribeStudentSnapshot = onSnapshot(q, (querySnapshot) => {
+                if (querySnapshot.empty) {
+                    studentHistory.innerHTML = '<p class="text-gray-400">Belum ada data absensi untuk hari ini.</p>';
+                } else {
+                    const doc = querySnapshot.docs[0].data();
+                    const time = doc.waktu ? new Date(doc.waktu.seconds * 1000).toLocaleTimeString('id-ID') : 'N/A';
+                    studentHistory.innerHTML = `
+                        <p class="text-white">Status Anda: <span class="font-bold text-lg ${getStatusColorClass(doc.status)}">${doc.status}</span></p>
+                        <p class="text-gray-400">Kelas: ${doc.kelas}</p>
+                        <p class="text-gray-400">Waktu: ${time}</p>
+                    `;
+                }
+             });
+        }
+
+        // --- Logika Admin ---
+        function setupAdminView() {
+            populateClassOptions(filterClass);
+            listenToAttendanceData();
+            showView('admin');
+        }
+
+        filterClass.addEventListener('change', listenToAttendanceData);
+        recapTabs.addEventListener('click', (e) => {
+            if(e.target.tagName === 'BUTTON') {
+                recapTabs.querySelector('.active').classList.remove('active');
+                e.target.classList.add('active');
+                listenToAttendanceData();
+            }
+        });
+
+        function getDateRange() {
+            const range = recapTabs.querySelector('.active').dataset.range;
+            const now = new Date();
+            let startDate, endDate = new Date(now);
+
+            switch(range) {
+                case 'daily':
+                    startDate = new Date(now);
+                    break;
+                case 'weekly':
+                    startDate = new Date(now.setDate(now.getDate() - now.getDay()));
+                    break;
+                case 'monthly':
+                    startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+                    break;
+                case 'yearly':
+                    startDate = new Date(now.getFullYear(), 0, 1);
+                    break;
+            }
+            
+            recapDateRange.textContent = `Periode: ${startDate.toLocaleDateString('id-ID')} - ${endDate.toLocaleDateString('id-ID')}`;
+            return { start: formatDate(startDate), end: formatDate(endDate) };
+        }
+
+        function listenToAttendanceData() {
+            if (unsubscribeAdminSnapshot) unsubscribeAdminSnapshot();
+
+            const { start, end } = getDateRange();
+            const selectedClass = filterClass.value;
+            
+            let q;
+            const constraints = [where("tanggal", ">=", start), where("tanggal", "<=", end)];
+            if (selectedClass && selectedClass !== 'semua') {
+                constraints.push(where("kelas", "==", selectedClass));
+            }
+            constraints.push(orderBy("tanggal", "desc"));
+
+            q = query(attendanceCollection, ...constraints);
+            
+            unsubscribeAdminSnapshot = onSnapshot(q, (snapshot) => {
+                const allDocs = snapshot.docs.map(doc => doc.data());
+                renderTable(allDocs);
+                updateAnalytics(allDocs);
+            });
+        }
+
+        function renderTable(data) {
+             attendanceTableBody.innerHTML = '';
+            if (data.length === 0) {
+                noDataMessage.classList.remove('hidden');
+            } else {
+                noDataMessage.classList.add('hidden');
+                data.forEach(doc => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'bg-gray-800 border-b border-gray-700 hover:bg-gray-600';
+                    const time = doc.waktu ? new Date(doc.waktu.seconds * 1000).toLocaleTimeString('id-ID') : 'N/A';
+
+                    tr.innerHTML = `
+                        <td class="px-6 py-4">${doc.tanggal}</td>
+                        <td class="px-6 py-4 font-medium whitespace-nowrap">${doc.namaSiswa}</td>
+                        <td class="px-6 py-4">${doc.kelas}</td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-xs font-semibold ${getStatusColorClass(doc.status)}">${doc.status}</span></td>
+                        <td class="px-6 py-4">${time}</td>
+                    `;
+                    attendanceTableBody.appendChild(tr);
+                });
+            }
+        }
+        
+        function updateAnalytics(data) {
+            const ctx = document.getElementById('attendance-chart').getContext('2d');
+            const statusCounts = data.reduce((acc, curr) => {
+                acc[curr.status] = (acc[curr.status] || 0) + 1;
+                return acc;
+            }, {});
+
+            const labels = Object.keys(statusCounts);
+            const values = Object.values(statusCounts);
+            
+            if (attendanceChart) {
+                attendanceChart.destroy();
+            }
+
+            attendanceChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Jumlah Siswa',
+                        data: values,
+                        backgroundColor: [
+                            'rgba(34, 197, 94, 0.7)',  // Green - Hadir
+                            'rgba(234, 179, 8, 0.7)',   // Yellow - Sakit
+                            'rgba(59, 130, 246, 0.7)',  // Blue - Izin
+                            'rgba(249, 115, 22, 0.7)',  // Orange - Terlambat
+                        ],
+                        borderColor: '#4B5563',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: 'white'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function getStatusColorClass(status) {
+            switch (status) {
+                case 'Hadir': return 'bg-green-500 text-green-100';
+                case 'Sakit': return 'bg-yellow-500 text-yellow-100';
+                case 'Izin': return 'bg-blue-500 text-blue-100';
+                case 'Terlambat': return 'bg-orange-500 text-orange-100';
+                default: return 'bg-gray-500 text-gray-100';
+            }
+        }
+
+        // --- Modal & Ekspor ---
+        exportCsvBtn.addEventListener('click', () => {
+            const headers = ["Tanggal", "Nama Siswa", "Kelas", "Status", "Waktu"];
+            let csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n";
+            
+            const rows = attendanceTableBody.querySelectorAll('tr');
+            rows.forEach(row => {
+                const cols = row.querySelectorAll('td');
+                const rowData = Array.from(cols).map(col => `"${col.innerText.replace(/"/g, '""')}"`).join(',');
+                csvContent += rowData + "\n";
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `rekap_absensi_${formatDate(new Date())}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+        
+        function logout() {
+            if (unsubscribeAdminSnapshot) unsubscribeAdminSnapshot();
+            if (unsubscribeStudentSnapshot) unsubscribeStudentSnapshot();
+            
+            currentStudentName = '';
+            studentNameInput.value = '';
+            adminPasswordInput.value = '';
+            loginError.textContent = '';
+            attendanceMessage.textContent = '';
+            
+            showView('login');
+        }
+
+        studentLogoutBtn.addEventListener('click', logout);
+        adminLogoutBtn.addEventListener('click', logout);
+
+    </script>
+</body>
+</html>
+
